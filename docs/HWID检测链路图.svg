@@ -1,0 +1,135 @@
+<svg viewBox="0 0 900 1950" xmlns="http://www.w3.org/2000/svg" font-family="Consolas, 'Microsoft YaHei', monospace">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#8b949e"/>
+    </marker>
+  </defs>
+
+  <rect width="900" height="1950" fill="#0d1117"/>
+
+  <text x="450" y="40" text-anchor="middle" font-size="26" font-weight="bold" fill="#e6edf3">迷你世界 HWID 检测逆向 · 逐点详解</text>
+  <text x="450" y="64" text-anchor="middle" font-size="12" fill="#8b949e">libiworld.dll (x64) · SHA-256 71a49e16…daddd830 · 全部地址为 RVA</text>
+
+  <rect x="40" y="80" width="820" height="56" rx="10" fill="#161b22" stroke="#30363d"/>
+  <rect x="40" y="80" width="6" height="56" rx="3" fill="#58a6ff"/>
+  <text x="66" y="104" font-size="13" font-weight="bold" fill="#58a6ff">目标文件</text>
+  <text x="66" y="124" font-size="11" fill="#8b949e">E:\miniworldLauncher\libiworld.dll · x64 · IDA Pro 9.4 + Capstone 5 + pefile</text>
+
+  <line x1="450" y1="136" x2="450" y2="162" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- 1. 0x5D37D1 -->
+  <rect x="40" y="164" width="820" height="150" rx="10" fill="#161b22" stroke="#39c5cf"/>
+  <rect x="40" y="164" width="6" height="150" rx="3" fill="#39c5cf"/>
+  <text x="66" y="192" font-size="17" font-weight="bold" fill="#39c5cf">0x5D37D1 · 上层调用点（链路入口）</text>
+  <text x="66" y="216" font-size="13" fill="#e6edf3">call 0x5D3010</text>
+  <text x="66" y="240" font-size="12" fill="#d29922">功能：进入 HWID 检测链路的唯一入口</text>
+  <text x="66" y="262" font-size="12" fill="#8b949e">上层逻辑调用 0x5D3010 的唯一位置，整个「读 HWID → 判断检测」链路由这里触发。</text>
+  <text x="66" y="286" font-size="12" fill="#8b949e">调用前判断：0x5D37B9 jne / 0x5D37C5 jae。</text>
+
+  <line x1="450" y1="314" x2="450" y2="340" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- 2. 0x5D3010 -->
+  <rect x="40" y="342" width="820" height="150" rx="10" fill="#161b22" stroke="#d29922"/>
+  <rect x="40" y="342" width="6" height="150" rx="3" fill="#d29922"/>
+  <text x="66" y="370" font-size="17" font-weight="bold" fill="#d29922">0x5D3010 · HWID 判断封装（核心）</text>
+  <text x="66" y="394" font-size="13" fill="#e6edf3">void sub_5D3010(char *Destination, int a2)</text>
+  <text x="66" y="418" font-size="12" fill="#d29922">功能：读 HWID → 比较已存 deviceidd → 判断检测 → 上报</text>
+  <text x="66" y="440" font-size="12" fill="#8b949e">读本机 HWID 后，与注册表 Software\SysDevice_Miniw\deviceidd 里上次存的 id 比对，</text>
+  <text x="66" y="460" font-size="12" fill="#8b949e">检测到不一致（换机/被篡改）就更新基准。两条起跳都在此函数内。</text>
+
+  <line x1="450" y1="492" x2="450" y2="518" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- 3. 0x5D303C -->
+  <rect x="40" y="520" width="820" height="150" rx="10" fill="#161b22" stroke="#58a6ff"/>
+  <rect x="40" y="520" width="6" height="150" rx="3" fill="#58a6ff"/>
+  <text x="66" y="548" font-size="17" font-weight="bold" fill="#58a6ff">0x5D303C · 读 HWID 唯一调用点</text>
+  <text x="66" y="572" font-size="13" fill="#e6edf3">call 0x5D3FA0（前导 lea rcx,[rbp+0x18] 准备返回槽）</text>
+  <text x="66" y="596" font-size="12" fill="#58a6ff">AOB: 48 63 DA 48 8B F9 48 8D 4D 18 E8 ?? ?? ?? ?? 90 48 8D 55 18</text>
+  <text x="66" y="620" font-size="12" fill="#8b949e">全镜像仅此一处直接调用采集函数，位于 0x5D3010 内部。</text>
+  <text x="66" y="640" font-size="12" fill="#8b949e">这是「hook 采集返回值、整体替换指纹」的精确落点（call 在 +10）。</text>
+
+  <line x1="450" y1="670" x2="450" y2="696" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- 4. 0x5D3FA0 -->
+  <rect x="40" y="698" width="820" height="150" rx="10" fill="#161b22" stroke="#bc8cff"/>
+  <rect x="40" y="698" width="6" height="150" rx="3" fill="#bc8cff"/>
+  <text x="66" y="726" font-size="17" font-weight="bold" fill="#bc8cff">0x5D3FA0 · HWID 采集函数（数据源头）</text>
+  <text x="66" y="750" font-size="13" fill="#e6edf3">std::string hwid_collect() · 多因子指纹</text>
+  <text x="66" y="774" font-size="12" fill="#bc8cff">因子：CPU Identifier + MachineGuid + "hello-miniworld" 盐值</text>
+  <text x="66" y="796" font-size="12" fill="#8b949e">内部：RegOpenKeyExW@0x5D4440 · RegQueryValueExW@0x5D4478/0x5D44DE</text>
+  <text x="66" y="816" font-size="12" fill="#8b949e">只改 MachineGuid 单因子会破坏指纹一致性 → 被检测。</text>
+
+  <line x1="450" y1="848" x2="450" y2="874" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- 5. 0x5D31E6 -->
+  <rect x="40" y="876" width="820" height="150" rx="10" fill="#161b22" stroke="#d29922"/>
+  <rect x="40" y="876" width="6" height="150" rx="3" fill="#d29922"/>
+  <text x="66" y="904" font-size="17" font-weight="bold" fill="#d29922">0x5D31E6 · 比较调用点</text>
+  <text x="66" y="928" font-size="13" fill="#e6edf3">call [rip+0xF5A58C] · 混淆导出 YXJzy7ZN</text>
+  <text x="66" y="952" font-size="12" fill="#d29922">AOB: 48 C7 C2 01 00 00 80 48 8B CB FF 15 ?? ?? ?? ??</text>
+  <text x="66" y="976" font-size="12" fill="#8b949e">比较「当前 HWID」vs「已存 deviceidd」，结果存 v9（edi）。</text>
+  <text x="66" y="996" font-size="12" fill="#8b949e">参数：rcx=对象 rdx=HKCU r8=已存值 r9="deviceidd" 栈=当前hwid。</text>
+
+  <line x1="450" y1="1026" x2="450" y2="1052" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- 6. 0x5D32D1 起跳① -->
+  <rect x="40" y="1054" width="820" height="150" rx="10" fill="#2d1519" stroke="#ff7b72" stroke-width="2"/>
+  <rect x="40" y="1054" width="6" height="150" rx="3" fill="#ff7b72"/>
+  <text x="66" y="1082" font-size="18" font-weight="bold" fill="#ff7b72">★ 0x5D32D1 · 检测起跳①</text>
+  <text x="66" y="1106" font-size="13" fill="#e6edf3">test dil,dil → jne 0x5D3471</text>
+  <text x="66" y="1130" font-size="12" font-weight="bold" fill="#ff7b72">AOB: 40 84 FF 0F 85 9A 01 00 00</text>
+  <text x="66" y="1154" font-size="12" fill="#e6edf3">v9≠0（HWID==deviceidd 一致）→ 跳走，跳过重写分支。</text>
+  <text x="66" y="1174" font-size="12" fill="#8b949e">改法：jne(0F 85 9A 01 00 00)→jmp(E9 9E 01 00 00 90) 强制走一致。</text>
+
+  <line x1="450" y1="1204" x2="450" y2="1230" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- 7. 0x5D32EA -->
+  <rect x="40" y="1232" width="820" height="150" rx="10" fill="#161b22" stroke="#d29922"/>
+  <rect x="40" y="1232" width="6" height="150" rx="3" fill="#d29922"/>
+  <text x="66" y="1260" font-size="17" font-weight="bold" fill="#d29922">0x5D32EA · 第二判断调用</text>
+  <text x="66" y="1284" font-size="13" fill="#e6edf3">call [rip+…] · 混淆导出 RSgpQMAY</text>
+  <text x="66" y="1308" font-size="12" fill="#d29922">AOB: 48 8B CB FF 15 ?? ?? ?? ?? 84 C0</text>
+  <text x="66" y="1332" font-size="12" fill="#8b949e">if(!v9 &amp;&amp; RSgpQMAY(...)) 的第二半——短路求值，</text>
+  <text x="66" y="1352" font-size="12" fill="#8b949e">第一道起跳①不满足时才会执行到这里。</text>
+
+  <line x1="450" y1="1382" x2="450" y2="1408" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- 8. 0x5D32F2 起跳② -->
+  <rect x="40" y="1410" width="820" height="150" rx="10" fill="#2d1519" stroke="#ff7b72" stroke-width="2"/>
+  <rect x="40" y="1410" width="6" height="150" rx="3" fill="#ff7b72"/>
+  <text x="66" y="1438" font-size="18" font-weight="bold" fill="#ff7b72">★ 0x5D32F2 · 检测起跳②</text>
+  <text x="66" y="1462" font-size="13" fill="#e6edf3">test al,al → je 0x5D3471</text>
+  <text x="66" y="1486" font-size="12" font-weight="bold" fill="#ff7b72">AOB: 0F 84 79 01 00 00</text>
+  <text x="66" y="1510" font-size="12" fill="#e6edf3">第二判断(RSgpQMAY)返回 0 → 跳走，跳过重写分支。</text>
+  <text x="66" y="1530" font-size="12" fill="#8b949e">与起跳①共同构成 if(!v9 &amp;&amp; RSgpQMAY(...)) 的两道门。</text>
+
+  <line x1="450" y1="1560" x2="450" y2="1586" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- 9. 0x5D338B -->
+  <rect x="40" y="1588" width="820" height="150" rx="10" fill="#161b22" stroke="#f0883e"/>
+  <rect x="40" y="1588" width="6" height="150" rx="3" fill="#f0883e"/>
+  <text x="66" y="1616" font-size="17" font-weight="bold" fill="#f0883e">0x5D338B · 重写 deviceidd</text>
+  <text x="66" y="1640" font-size="13" fill="#e6edf3">call [rip+0xF5A3EF] · 混淆导出 EobPUobK2pl</text>
+  <text x="66" y="1664" font-size="12" fill="#f0883e">AOB: 48 C7 C2 01 00 00 80 48 8B CB FF 15 ?? ?? ?? ??</text>
+  <text x="66" y="1688" font-size="12" fill="#8b949e">「不一致」分支落地：把新 HWID 写回注册表，更新基准。</text>
+  <text x="66" y="1708" font-size="12" fill="#8b949e">绕过时通常不会走到这里（起跳①②已跳过）。</text>
+
+  <!-- 分支 -->
+  <line x1="300" y1="1738" x2="300" y2="1772" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="600" y1="1738" x2="600" y2="1772" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+  <rect x="70" y="1774" width="360" height="70" rx="10" fill="#12261a" stroke="#3fb950"/>
+  <text x="90" y="1800" font-size="13" font-weight="bold" fill="#3fb950">一致 → 0x5D3471（跳过）</text>
+  <text x="90" y="1822" font-size="11" fill="#e6edf3">hwid 与已存 deviceidd 相同，正常继续</text>
+  <rect x="470" y="1774" width="360" height="70" rx="10" fill="#2b1d10" stroke="#f0883e"/>
+  <text x="490" y="1800" font-size="13" font-weight="bold" fill="#f0883e">不一致 → 0x5D338B（重写）</text>
+  <text x="490" y="1822" font-size="11" fill="#e6edf3">检测到 hwid 变化，更新 deviceidd 基准</text>
+
+  <!-- 图例 -->
+  <rect x="40" y="1870" width="820" height="64" rx="10" fill="#161b22" stroke="#30363d"/>
+  <rect x="60" y="1888" width="14" height="14" rx="3" fill="#39c5cf"/><text x="82" y="1900" font-size="11" fill="#e6edf3">入口</text>
+  <rect x="150" y="1888" width="14" height="14" rx="3" fill="#d29922"/><text x="172" y="1900" font-size="11" fill="#e6edf3">判断</text>
+  <rect x="250" y="1888" width="14" height="14" rx="3" fill="#58a6ff"/><text x="272" y="1900" font-size="11" fill="#e6edf3">调用</text>
+  <rect x="350" y="1888" width="14" height="14" rx="3" fill="#bc8cff"/><text x="372" y="1900" font-size="11" fill="#e6edf3">采集</text>
+  <rect x="460" y="1888" width="14" height="14" rx="3" fill="#ff7b72"/><text x="482" y="1900" font-size="11" fill="#e6edf3">检测起跳（重点）</text>
+  <rect x="640" y="1888" width="14" height="14" rx="3" fill="#f0883e"/><text x="662" y="1900" font-size="11" fill="#e6edf3">重写</text>
+</svg>

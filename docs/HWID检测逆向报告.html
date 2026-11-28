@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>迷你世界 HWID 检测逆向报告</title>
+<style>
+  :root{
+    --bg:#0d1117; --bg2:#010409; --card:#161b22; --card2:#1c2129;
+    --border:#30363d; --text:#e6edf3; --muted:#8b949e;
+    --blue:#58a6ff; --red:#ff7b72; --orange:#f0883e; --green:#3fb950;
+    --purple:#bc8cff; --yellow:#d29922; --cyan:#39c5cf;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:linear-gradient(180deg,var(--bg),var(--bg2));
+    color:var(--text);
+    font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
+    line-height:1.7;
+    padding-bottom:80px;
+  }
+  code,.mono{font-family:"Cascadia Code",Consolas,"JetBrains Mono",monospace}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+
+  /* 顶栏 */
+  header{
+    padding:40px 0 24px;
+    border-bottom:1px solid var(--border);
+    background:linear-gradient(180deg,rgba(88,166,255,.06),transparent);
+  }
+  h1{font-size:30px;font-weight:700;letter-spacing:.5px}
+  h1 .accent{color:var(--red)}
+  .sub{color:var(--muted);font-size:14px;margin-top:8px}
+
+  /* 目标文件卡 */
+  .filecard{
+    margin-top:20px;background:var(--card);border:1px solid var(--border);
+    border-radius:12px;padding:16px 20px;display:flex;flex-wrap:wrap;gap:12px 28px;
+    font-size:13px;
+  }
+  .filecard .k{color:var(--muted)}
+  .filecard .v{color:var(--blue);font-family:Consolas,monospace}
+
+  /* 导航 */
+  nav{
+    position:sticky;top:0;z-index:50;background:rgba(13,17,23,.92);
+    backdrop-filter:blur(8px);border-bottom:1px solid var(--border);
+    padding:10px 0;margin-bottom:28px;
+  }
+  nav a{
+    color:var(--muted);text-decoration:none;font-size:13px;margin-right:18px;
+    transition:color .15s;
+  }
+  nav a:hover{color:var(--text)}
+
+  section{margin:34px 0}
+  h2{
+    font-size:20px;margin-bottom:16px;padding-left:12px;
+    border-left:4px solid var(--blue);
+  }
+  h2 .n{color:var(--blue);margin-right:8px}
+
+  /* 重点区 */
+  .hotzone{
+    display:grid;grid-template-columns:1fr 1fr;gap:16px;
+  }
+  .hotcard{
+    background:linear-gradient(180deg,#2d1519,#1a0d10);
+    border:2px solid var(--red);border-radius:14px;padding:20px;
+    position:relative;transition:transform .15s,box-shadow .15s;
+  }
+  .hotcard:hover{transform:translateY(-3px);box-shadow:0 8px 30px rgba(255,123,114,.15)}
+  .hotcard .tag{
+    display:inline-block;background:var(--red);color:#0d1117;font-weight:700;
+    font-size:11px;padding:2px 10px;border-radius:20px;margin-bottom:10px;
+  }
+  .hotcard .addr{font-family:Consolas,monospace;font-size:24px;font-weight:700;color:var(--red)}
+  .hotcard .insn{color:var(--text);font-size:14px;margin:6px 0}
+  .hotcard .desc{color:var(--muted);font-size:13px;margin-bottom:12px}
+  .aob{
+    background:#0d1117;border:1px solid var(--border);border-radius:8px;
+    padding:8px 12px;font-family:Consolas,monospace;font-size:12px;color:var(--orange);
+    word-break:break-all;position:relative;
+  }
+  .copybtn{
+    position:absolute;right:8px;top:8px;background:var(--card2);border:1px solid var(--border);
+    color:var(--muted);border-radius:6px;padding:2px 8px;font-size:11px;cursor:pointer;
+    transition:all .15s;
+  }
+  .copybtn:hover{color:var(--text);border-color:var(--blue)}
+  .copybtn.ok{color:var(--green);border-color:var(--green)}
+
+  /* 流程卡片 */
+  .flowcard{
+    background:var(--card);border:1px solid var(--border);border-radius:12px;
+    padding:16px 20px;margin-bottom:12px;position:relative;
+    transition:border-color .15s;
+  }
+  .flowcard:hover{border-color:var(--blue)}
+  .flowcard .bar{position:absolute;left:0;top:0;bottom:0;width:5px;border-radius:12px 0 0 12px}
+  .flowcard .head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+  .flowcard .addr{font-family:Consolas,monospace;font-size:18px;font-weight:700}
+  .flowcard .role{font-size:13px;color:var(--muted)}
+  .flowcard .insn{font-family:Consolas,monospace;font-size:13px;color:var(--text);margin:6px 0}
+  .flowcard p{font-size:13.5px;color:#c9d1d9}
+  .flowcard .detail{font-size:13px;color:var(--muted);margin-top:6px}
+
+  /* 表格 */
+  table{width:100%;border-collapse:collapse;font-size:13px;background:var(--card);border-radius:12px;overflow:hidden}
+  th,td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--border)}
+  th{background:var(--card2);color:var(--muted);font-weight:600}
+  td code{color:var(--blue);font-size:12px}
+  tr:hover td{background:rgba(88,166,255,.04)}
+
+  /* 标签色 */
+  .c-red{color:var(--red)} .c-blue{color:var(--blue)} .c-green{color:var(--green)}
+  .c-orange{color:var(--orange)} .c-purple{color:var(--purple)} .c-yellow{color:var(--yellow)}
+
+  /* SVG 流程图容器 */
+  .svgbox{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:16px;overflow-x:auto}
+  .svgbox svg{display:block;margin:0 auto}
+
+  /* 高亮联动 */
+  .glow{animation:glow 1.2s ease-in-out 3}
+  @keyframes glow{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 3px var(--red),0 0 20px rgba(255,123,114,.5)}}
+
+  /* 提示 */
+  .tip{
+    background:rgba(210,153,34,.08);border:1px solid rgba(210,153,34,.35);
+    border-radius:10px;padding:14px 18px;font-size:13px;margin-top:14px;
+  }
+  .tip b{color:var(--yellow)}
+
+  footer{color:var(--muted);font-size:12px;text-align:center;margin-top:50px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <h1>迷你世界 HWID 检测逆向报告 <span class="accent">· 起跳地址</span></h1>
+    <div class="sub">读取本机 HWID 判断检测链路 · 全部地址为 RVA（模块基址 + RVA）· 工具：IDA Pro 9.4 + Capstone 5 + pefile</div>
+    <div class="filecard">
+      <div><span class="k">目标文件</span> <span class="v">E:\miniworldLauncher\libiworld.dll</span></div>
+      <div><span class="k">架构</span> <span class="v">x64</span></div>
+      <div><span class="k">SHA-256</span> <span class="v">71a49e1668feb809087af85101a87f06a1fa96e38557d42865448702daddd830</span></div>
+    </div>
+  </div>
+</header>
+
+<nav>
+  <div class="wrap">
+    <a href="#key">★ 重点起跳</a>
+    <a href="#collect">采集机制</a>
+    <a href="#flow">检测链路</a>
+    <a href="#detail">逐点详解</a>
+    <a href="#hook">Hook 方案</a>
+    <a href="#reg">注册表项</a>
+  </div>
+</nav>
+
+<div class="wrap">
+
+  <!-- ============ 重点起跳 ============ -->
+  <section id="key">
+    <h2><span class="n">01</span>重点：读取本机 HWID 判断检测的起跳地址</h2>
+    <p style="color:var(--muted);font-size:14px;margin-bottom:14px">以下两个条件跳转就是「读本机 HWID 后判断检测」的核心起跳点。改动它们可强制引擎走「一致」分支，绕过 deviceidd 一致性检测。</p>
+    <div class="hotzone">
+      <div class="hotcard" id="hot1">
+        <span class="tag">★ 起跳 ①</span>
+        <div class="addr">0x5D32D1</div>
+        <div class="insn">jne 0x5D3471</div>
+        <div class="desc">v9 ≠ 0（当前 HWID == 已存 deviceidd，一致）→ 跳走，跳过重写/检测分支。</div>
+        <div class="aob">40 84 FF 0F 85 9A 01 00 00<span class="copybtn" data-aob="40 84 FF 0F 85 9A 01 00 00">复制</span></div>
+        <div style="font-size:12px;color:var(--muted);margin-top:8px">前导：<code>40 84 FF</code> = test dil,dil · 改 <code>0F 85</code>(jne) → <code>E9 9E 01 00 00 90</code>(jmp) 可强制走一致分支</div>
+      </div>
+      <div class="hotcard" id="hot2">
+        <span class="tag">★ 起跳 ②</span>
+        <div class="addr">0x5D32F2</div>
+        <div class="insn">je 0x5D3471</div>
+        <div class="desc">第二判断（混淆导出 RSgpQMAY）返回 0 → 跳走，跳过重写分支。</div>
+        <div class="aob">0F 84 79 01 00 00<span class="copybtn" data-aob="0F 84 79 01 00 00">复制</span></div>
+        <div style="font-size:12px;color:var(--muted);margin-top:8px">前导：<code>84 C0</code> = test al,al · 第二道判断起跳</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 采集机制 ============ -->
+  <section id="collect">
+    <h2><span class="n">02</span>HWID 采集机制（多因子指纹）</h2>
+    <div class="flowcard">
+      <div class="bar" style="background:var(--purple)"></div>
+      <div class="head"><span class="addr c-purple">0x5D3FA0</span><span class="role">HWID 采集函数入口</span></div>
+      <div class="insn">返回 std::string（多因子指纹）</div>
+      <p>本机 HWID 不是单一值，而是由三个因子拼接成的指纹字符串：</p>
+      <table style="margin-top:10px">
+        <tr><th>因子</th><th>来源</th><th>字符串 RVA</th></tr>
+        <tr><td>CPU Identifier</td><td><code>HKLM\Hardware\Description\System\CentralProcessor\0\Identifier</code></td><td><code>0x5D409C</code></td></tr>
+        <tr><td>机器 GUID</td><td><code>HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid</code></td><td><code>0x5D43F2</code></td></tr>
+        <tr><td>盐值</td><td><code>"hello-miniworld"</code></td><td><code>0x5D4362</code></td></tr>
+      </table>
+      <div class="detail">内部注册表调用：RegOpenKeyExW @0x5D4440 · RegQueryValueExW @0x5D4478 / @0x5D44DE（两次读取）</div>
+    </div>
+  </section>
+
+  <!-- ============ 检测链路（SVG） ============ -->
+  <section id="flow">
+    <h2><span class="n">03</span>检测链路流程图</h2>
+    <div class="svgbox">
+      <svg id="flowsvg" viewBox="0 0 880 1050" width="860" xmlns="http://www.w3.org/2000/svg" font-family="Consolas,monospace">
+        <defs>
+          <marker id="arr" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 z" fill="#8b949e"/>
+          </marker>
+        </defs>
+        <!-- 节点 -->
+        <g class="node" data-node="collect">
+          <rect x="40" y="20" width="800" height="86" rx="10" fill="#161b22" stroke="#bc8cff"/>
+          <rect x="40" y="20" width="6" height="86" rx="3" fill="#bc8cff"/>
+          <text x="70" y="48" font-size="15" font-weight="bold" fill="#bc8cff">0x5D3FA0 · HWID 采集函数</text>
+          <text x="70" y="72" font-size="13" fill="#e6edf3">读 CPU Identifier + MachineGuid + "hello-miniworld" → std::string</text>
+          <text x="70" y="92" font-size="11" fill="#8b949e">RegOpenKeyExW@0x5D4440 · RegQueryValueExW@0x5D4478/0x5D44DE</text>
+        </g>
+        <line x1="440" y1="106" x2="440" y2="136" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+        <g class="node" data-node="call">
+          <rect x="40" y="138" width="800" height="78" rx="10" fill="#161b22" stroke="#58a6ff"/>
+          <rect x="40" y="138" width="6" height="78" rx="3" fill="#58a6ff"/>
+          <text x="70" y="166" font-size="15" font-weight="bold" fill="#58a6ff">0x5D303C · 读 HWID 唯一调用点</text>
+          <text x="70" y="190" font-size="13" fill="#e6edf3">call 0x5D3FA0 · 位于判断封装 0x5D3010 内</text>
+          <text x="70" y="208" font-size="11" fill="#8b949e">AOB: 48 63 DA 48 8B F9 48 8D 4D 18 E8 ?? ?? ?? ?? 90 48 8D 55 18</text>
+        </g>
+        <line x1="440" y1="216" x2="440" y2="246" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+        <g class="node" data-node="wrap">
+          <rect x="40" y="248" width="800" height="78" rx="10" fill="#161b22" stroke="#d29922"/>
+          <rect x="40" y="248" width="6" height="78" rx="3" fill="#d29922"/>
+          <text x="70" y="276" font-size="15" font-weight="bold" fill="#d29922">0x5D3010 · HWID 判断封装</text>
+          <text x="70" y="300" font-size="13" fill="#e6edf3">读 HWID → 比较已存 deviceidd → 判断检测 → 上报</text>
+          <text x="70" y="318" font-size="11" fill="#8b949e">唯一调用点 0x5D37D1 · 基准 HKCU\Software\SysDevice_Miniw\deviceidd</text>
+        </g>
+        <line x1="440" y1="326" x2="440" y2="356" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+        <g class="node" data-node="cmp">
+          <rect x="40" y="358" width="800" height="78" rx="10" fill="#161b22" stroke="#d29922"/>
+          <rect x="40" y="358" width="6" height="78" rx="3" fill="#d29922"/>
+          <text x="70" y="386" font-size="15" font-weight="bold" fill="#d29922">0x5D31E6 · 比较调用点</text>
+          <text x="70" y="410" font-size="13" fill="#e6edf3">v9 = 比较(当前 hwid, 已存 deviceidd) · 混淆导出 YXJzy7ZN</text>
+          <text x="70" y="428" font-size="11" fill="#8b949e">AOB: 48 C7 C2 01 00 00 80 48 8B CB FF 15 ?? ?? ?? ??</text>
+        </g>
+        <line x1="440" y1="436" x2="440" y2="466" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+        <g class="node" data-node="jcc1">
+          <rect x="40" y="468" width="800" height="90" rx="10" fill="#2d1519" stroke="#ff7b72" stroke-width="2"/>
+          <rect x="40" y="468" width="6" height="90" rx="3" fill="#ff7b72"/>
+          <text x="70" y="496" font-size="16" font-weight="bold" fill="#ff7b72">★ 0x5D32D1 · 检测起跳① jne 0x5D3471</text>
+          <text x="70" y="520" font-size="13" fill="#e6edf3">v9≠0（一致）→ 跳过重写/检测分支</text>
+          <text x="70" y="542" font-size="12" font-weight="bold" fill="#ff7b72">AOB: 40 84 FF 0F 85 9A 01 00 00</text>
+        </g>
+        <line x1="440" y1="558" x2="440" y2="588" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+        <g class="node" data-node="jcc2">
+          <rect x="40" y="590" width="800" height="90" rx="10" fill="#2d1519" stroke="#ff7b72" stroke-width="2"/>
+          <rect x="40" y="590" width="6" height="90" rx="3" fill="#ff7b72"/>
+          <text x="70" y="618" font-size="16" font-weight="bold" fill="#ff7b72">★ 0x5D32F2 · 检测起跳② je 0x5D3471</text>
+          <text x="70" y="642" font-size="13" fill="#e6edf3">第二判断(RSgpQMAY)不满足 → 跳过</text>
+          <text x="70" y="664" font-size="12" font-weight="bold" fill="#ff7b72">AOB: 0F 84 79 01 00 00</text>
+        </g>
+        <!-- 分支 -->
+        <line x1="300" y1="680" x2="300" y2="720" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+        <line x1="580" y1="680" x2="580" y2="720" stroke="#8b949e" stroke-width="2" marker-end="url(#arr)"/>
+        <g class="node" data-node="ok">
+          <rect x="80" y="722" width="350" height="80" rx="10" fill="#12261a" stroke="#3fb950"/>
+          <text x="100" y="750" font-size="14" font-weight="bold" fill="#3fb950">一致 → 0x5D3471</text>
+          <text x="100" y="774" font-size="12" fill="#e6edf3">hwid 与已存 deviceidd 相同</text>
+          <text x="100" y="792" font-size="11" fill="#8b949e">跳过检测分支，正常继续</text>
+        </g>
+        <g class="node" data-node="rewrite">
+          <rect x="470" y="722" width="350" height="80" rx="10" fill="#2b1d10" stroke="#f0883e"/>
+          <text x="490" y="750" font-size="14" font-weight="bold" fill="#f0883e">不一致 → 0x5D338B</text>
+          <text x="490" y="774" font-size="12" fill="#e6edf3">重写 deviceidd = 新 hwid</text>
+          <text x="490" y="792" font-size="11" fill="#8b949e">AOB: 48 C7 C2 01… FF 15 ?? ?? ?? ??</text>
+        </g>
+        <!-- 图例 -->
+        <g>
+          <rect x="40" y="860" width="800" height="170" rx="10" fill="#161b22" stroke="#30363d"/>
+          <text x="70" y="890" font-size="14" font-weight="bold" fill="#e6edf3">图例</text>
+          <rect x="70" y="904" width="14" height="14" rx="3" fill="#bc8cff"/><text x="92" y="916" font-size="12" fill="#e6edf3">采集</text>
+          <rect x="180" y="904" width="14" height="14" rx="3" fill="#58a6ff"/><text x="202" y="916" font-size="12" fill="#e6edf3">调用</text>
+          <rect x="290" y="904" width="14" height="14" rx="3" fill="#d29922"/><text x="312" y="916" font-size="12" fill="#e6edf3">判断</text>
+          <rect x="420" y="904" width="14" height="14" rx="3" fill="#ff7b72"/><text x="442" y="916" font-size="12" fill="#e6edf3">检测起跳</text>
+          <rect x="570" y="904" width="14" height="14" rx="3" fill="#3fb950"/><text x="592" y="916" font-size="12" fill="#e6edf3">一致</text>
+          <rect x="680" y="904" width="14" height="14" rx="3" fill="#f0883e"/><text x="702" y="916" font-size="12" fill="#e6edf3">重写</text>
+          <text x="70" y="960" font-size="12" fill="#8b949e">Hook 绕过三选一：</text>
+          <text x="70" y="982" font-size="12" fill="#e6edf3">① inline-hook ADVAPI32!RegQueryValueExW（覆盖全链路）</text>
+          <text x="70" y="1002" font-size="12" fill="#e6edf3">② patch 0x5D32D1 jne→jmp 强制走一致分支</text>
+          <text x="70" y="1020" font-size="12" fill="#e6edf3">③ detour 0x5D303C 替换采集返回指纹</text>
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <!-- ============ 逐点详解 ============ -->
+  <section id="detail">
+    <h2><span class="n">04</span>每个关键点详解</h2>
+
+    <div class="flowcard" id="d-collect">
+      <div class="bar" style="background:var(--purple)"></div>
+      <div class="head"><span class="addr c-purple">0x5D3FA0</span><span class="role">HWID 采集函数</span></div>
+      <div class="insn">std::string hwid_collect() · 返回多因子指纹</div>
+      <p>引擎启动/上报时读取本机硬件指纹的唯一采集函数。它读三个因子拼成一个字符串：CPU 标识符、机器 GUID、以及硬编码盐值 "hello-miniworld"。因为是多因子，<b style="color:var(--yellow)">只改其中一个（例如 MachineGuid）会破坏指纹内部一致性</b>，这就是单纯「随机 MachineGuid」会被检测到的原因。</p>
+      <div class="detail">关键内部调用：RegOpenKeyExW @0x5D4440（打开注册表）、RegQueryValueExW @0x5D4478 与 @0x5D44DE（两次读取值）。</div>
+    </div>
+
+    <div class="flowcard" id="d-call">
+      <div class="bar" style="background:var(--blue)"></div>
+      <div class="head"><span class="addr c-blue">0x5D303C</span><span class="role">读 HWID 唯一调用点</span></div>
+      <div class="insn">call 0x5D3FA0</div>
+      <p>全镜像仅此一处直接调用 HWID 采集函数，位于 0x5D3010 判断封装内部。是「hook 采集返回值」的精确落点。</p>
+      <div class="aob">48 63 DA 48 8B F9 48 8D 4D 18 E8 ?? ?? ?? ?? 90 48 8D 55 18<span class="copybtn" data-aob="48 63 DA 48 8B F9 48 8D 4D 18 E8 ?? ?? ?? ?? 90 48 8D 55 18">复制</span></div>
+      <div class="detail">call 指令位于匹配偏移 +10。</div>
+    </div>
+
+    <div class="flowcard" id="d-wrap">
+      <div class="bar" style="background:var(--yellow)"></div>
+      <div class="head"><span class="addr c-yellow">0x5D3010</span><span class="role">HWID 判断封装</span></div>
+      <div class="insn">void sub_5D3010(char *Destination, int a2)</div>
+      <p>把「读 HWID → 比较已存 deviceidd → 判断检测 → 上报」串起来的核心函数。逻辑还原：</p>
+      <div class="aob" style="color:var(--text);font-size:12px">
+sub_5D3FA0(hwid);                          // 读本机 HWID<br>
+strncpy(Destination, hwid, a2);            // 输出<br>
+v9 = YXJzy7ZN(obj, HKCU, saved, "deviceidd", &amp;hwid);  // 比较<br>
+if (!v9 &amp;&amp; RSgpQMAY(obj, HKCU, "Software", "SysDevice_Miniw")) {<br>
+&nbsp;&nbsp;重写 deviceidd = 当前 hwid;         // 检测到变化则更新<br>
+}
+      </div>
+      <div class="detail">唯一调用点：0x5D37D1。</div>
+    </div>
+
+    <div class="flowcard" id="d-cmp">
+      <div class="bar" style="background:var(--yellow)"></div>
+      <div class="head"><span class="addr c-yellow">0x5D31E6</span><span class="role">比较调用点</span></div>
+      <div class="insn">call [rip+0xF5A58C] · 混淆导出 YXJzy7ZN</div>
+      <p>比较「当前读到的 HWID」和「注册表已存的 deviceidd」，结果存入 v9（edi）。参数经 x64 调用约定准备：rcx=对象、rdx=HKCU(0x80000001)、r8=已存值、r9="deviceidd"、栈=当前 hwid。</p>
+      <div class="aob">48 C7 C2 01 00 00 80 48 8B CB FF 15 ?? ?? ?? ??<span class="copybtn" data-aob="48 C7 C2 01 00 00 80 48 8B CB FF 15 ?? ?? ?? ??">复制</span></div>
+    </div>
+
+    <div class="flowcard" id="d-jcc1">
+      <div class="bar" style="background:var(--red)"></div>
+      <div class="head"><span class="addr c-red">0x5D32D1</span><span class="role">★ 检测起跳①</span></div>
+      <div class="insn">test dil,dil · jne 0x5D3471</div>
+      <p>第一条判断。比较结果 v9 非 0（HWID 与已存 deviceidd 一致）时跳走，跳过「重写」分支。这是<b style="color:var(--red)">一致性检测的第一道门</b>。</p>
+      <div class="aob">40 84 FF 0F 85 9A 01 00 00<span class="copybtn" data-aob="40 84 FF 0F 85 9A 01 00 00">复制</span></div>
+      <div class="detail">改法：将 6 字节 jne（0F 85 9A 01 00 00）替换为 jmp（E9 9E 01 00 00 90），强制无条件走一致分支。</div>
+    </div>
+
+    <div class="flowcard" id="d-jcc2">
+      <div class="bar" style="background:var(--red)"></div>
+      <div class="head"><span class="addr c-red">0x5D32F2</span><span class="role">★ 检测起跳②</span></div>
+      <div class="insn">test al,al · je 0x5D3471</div>
+      <p>第二条判断。第二判断函数（混淆导出 RSgpQMAY）返回 0 时跳走。是<b style="color:var(--red)">一致性检测的第二道门</b>。</p>
+      <div class="aob">0F 84 79 01 00 00<span class="copybtn" data-aob="0F 84 79 01 00 00">复制</span></div>
+    </div>
+
+    <div class="flowcard" id="d-rewrite">
+      <div class="bar" style="background:var(--orange)"></div>
+      <div class="head"><span class="addr c-orange">0x5D338B</span><span class="role">重写 deviceidd</span></div>
+      <div class="insn">call [rip+0xF5A3EF] · 混淆导出 EobPUobK2pl</div>
+      <p>检测到 HWID 变化（不一致）时，把新 HWID 写回注册表 deviceidd，更新本地基准。</p>
+      <div class="aob">48 C7 C2 01 00 00 80 48 8B CB FF 15 ?? ?? ?? ??<span class="copybtn" data-aob="48 C7 C2 01 00 00 80 48 8B CB FF 15 ?? ?? ?? ??">复制</span></div>
+    </div>
+
+    <div class="flowcard" id="d-caller">
+      <div class="bar" style="background:var(--cyan)"></div>
+      <div class="head"><span class="addr" style="color:var(--cyan)">0x5D37D1</span><span class="role">判断封装唯一调用点</span></div>
+      <div class="insn">call 0x5D3010</div>
+      <p>上层逻辑调用 0x5D3010 的唯一位置，进入 HWID 检测链路的入口。</p>
+    </div>
+  </section>
+
+  <!-- ============ Hook 方案 ============ -->
+  <section id="hook">
+    <h2><span class="n">05</span>Hook 绕过方案</h2>
+    <table>
+      <tr><th>方案</th><th>落点</th><th>原理</th><th>覆盖范围</th></tr>
+      <tr>
+        <td><b class="c-green">① 底层 API hook（推荐）</b></td>
+        <td><code>ADVAPI32!RegQueryValueExW</code></td>
+        <td>inline-hook 该 API 本身，命中 MachineGuid / Identifier 返回进程内一致随机假值</td>
+        <td>覆盖全链路（libEngine 直接导入 + libiworld 经 IAT 0x1528038）</td>
+      </tr>
+      <tr>
+        <td><b class="c-blue">② 起跳 patch</b></td>
+        <td><code>0x5D32D1</code></td>
+        <td>jne → jmp，强制走一致分支，跳过 deviceidd 比对/重写</td>
+        <td>仅判断检测点</td>
+      </tr>
+      <tr>
+        <td><b class="c-purple">③ 采集 detour</b></td>
+        <td><code>0x5D303C</code></td>
+        <td>拦截 0x5D3FA0 返回值，整体替换指纹 std::string</td>
+        <td>仅 libiworld 采集点</td>
+      </tr>
+    </table>
+    <div class="tip">
+      <b>关键结论：</b>libiworld.dll 不直接导入 RegQueryValueExW，而是经 IAT（0x1528038）间接调用；libEngine.dll 直接导入。
+      因此「只 patch libiworld 某个 call 点」覆盖不全，<b>inline-hook ADVAPI32!RegQueryValueExW 本身</b>才能同时覆盖两条调用链，从源头 hook 绕过。
+    </div>
+  </section>
+
+  <!-- ============ 注册表项 ============ -->
+  <section id="reg">
+    <h2><span class="n">06</span>关键注册表项</h2>
+    <table>
+      <tr><th>名称</th><th>路径</th><th>作用</th></tr>
+      <tr><td>deviceidd</td><td><code>HKCU\Software\SysDevice_Miniw\deviceidd</code></td><td>上次存的 device id（一致性比对基准）</td></tr>
+      <tr><td>MachineGuid</td><td><code>HKLM\SOFTWARE\Microsoft\Cryptography\MachineGuid</code></td><td>机器 GUID 因子</td></tr>
+      <tr><td>CPU Identifier</td><td><code>HKLM\Hardware\Description\System\CentralProcessor\0\Identifier</code></td><td>CPU 因子</td></tr>
+    </table>
+  </section>
+
+  <footer>逆向产物 · 仅供本地分析 · 地址基于 libiworld.dll SHA-256 71a49e16…daddd830</footer>
+</div>
+
+<script>
+// 复制 AOB 特征码
+document.querySelectorAll('.copybtn').forEach(function(btn){
+  btn.addEventListener('click', function(e){
+    e.stopPropagation();
+    var aob = this.getAttribute('data-aob');
+    var done = function(){
+      btn.textContent = '已复制';
+      btn.classList.add('ok');
+      setTimeout(function(){ btn.textContent = '复制'; btn.classList.remove('ok'); }, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(aob).then(done).catch(function(){ fallback(aob); done(); });
+    } else {
+      fallback(aob); done();
+    }
+  });
+  function fallback(t){
+    var ta = document.createElement('textarea');
+    ta.value = t; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); document.body.removeChild(ta);
+  }
+});
+
+// 流程图节点 hover → 高亮对应详情卡片
+var map = {
+  collect:'d-collect', call:'d-call', wrap:'d-wrap', cmp:'d-cmp',
+  jcc1:'d-jcc1', jcc2:'d-jcc2', ok:'d-jcc1', rewrite:'d-rewrite'
+};
+document.querySelectorAll('#flowsvg .node').forEach(function(node){
+  var key = node.getAttribute('data-node');
+  var target = map[key];
+  if(!target) return;
+  node.style.cursor = 'pointer';
+  node.addEventListener('mouseenter', function(){
+    var el = document.getElementById(target);
+    if(el){ el.scrollIntoView({behavior:'smooth', block:'center'}); el.classList.add('glow');
+      setTimeout(function(){ el.classList.remove('glow'); }, 3600); }
+  });
+});
+
+// 重点卡点击也触发 glow
+document.querySelectorAll('.hotcard').forEach(function(c){
+  c.addEventListener('click', function(){
+    this.classList.remove('glow');
+    void this.offsetWidth;
+    this.classList.add('glow');
+  });
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,3 @@
+LIBRARY MiniGameAppBase
+EXPORTS
+    Ordinal1 @1

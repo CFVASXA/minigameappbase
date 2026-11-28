@@ -1,0 +1,39 @@
+// common.h —— 公共头：include、类型、全局变量、跨模块函数声明
+#pragma once
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <psapi.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdarg.h>
+#include <intrin.h>
+#pragma comment(lib, "psapi.lib")
+
+// ================= 日志（log.c） =================
+void mlog(const char* msg);
+void mlogf(const char* fmt, ...);
+
+// ================= 工具（util.c） =================
+// AOB 扫描：返回命中数，命中偏移写入 hits（最多 maxhits 个）
+size_t aob_scan(const uint8_t* base, size_t size, const char* pattern, size_t* hits, size_t maxhits);
+// 内存写补丁：自动 VirtualProtect + FlushInstructionCache
+int mem_patch(uint8_t* addr, const uint8_t* patch, size_t len);
+// x64 指令长度解码：找 >= min_len 的指令边界
+size_t lde_boundary(const uint8_t* p, size_t min_len);
+// 通用 inline-hook：target 开头跳 detour，原字节搬 tramp 并回跳
+int inline_hook(void* target_fn, void* detour_fn,
+                uint8_t* origbuf, size_t* origlen,
+                uint8_t* trampbuf, size_t* tramplen);
+
+// ================= 崩溃处理（crash.c） =================
+LONG CALLBACK crash_veh(EXCEPTION_POINTERS* ep);
+
+// ================= 各模块安装函数 =================
+void apply_bypass(uint8_t* base, size_t size);  // patches.c：6 补丁
+void install_exitlog(void);                      // exitlog.c：退出日志 hook
+void install_hwid_random(void);                  // hwid.c：HWID 随机化
+void install_popup_block(void);                  // popup.c：弹窗拦截
+
+// ================= 全局状态 =================
+extern int g_mode;   // MGB_MODE 位掩码

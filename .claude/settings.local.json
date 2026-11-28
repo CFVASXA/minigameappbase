@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python -c ' *)",
+      "Bash(pip install *)",
+      "Bash(python)",
+      "Bash(objdump --version)",
+      "Bash(objdump -d --disassemble=0x1807d0bb0 libiworld.dll)",
+      "Bash(objdump -d --start-address=0x1807d0bb0 --stop-address=0x1807d0e00 libiworld.dll)",
+      "Bash(objdump -d --start-address=0x18059c2f0 --stop-address=0x18059c330 libiworld.dll)"
+    ]
+  }
+}
