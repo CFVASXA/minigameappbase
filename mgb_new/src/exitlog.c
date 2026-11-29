@@ -14,12 +14,6 @@ static NtTerminateProcessFn g_realNtTerm = NULL;
 static RtlFailFastFn g_realFailFast = NULL;
 static AbortFn g_realAbort = NULL;
 static RtlExitUserProcessFn g_realRtlExit = NULL;
-static uint8_t g_exitOrig[32], g_exitTramp[64];
-static uint8_t g_termOrig[32], g_termTramp[64];
-static uint8_t g_nttermOrig[32], g_nttermTramp[64];
-static uint8_t g_failfastOrig[32], g_failfastTramp[64];
-static uint8_t g_abortOrig[32], g_abortTramp[64];
-static uint8_t g_rtlexitOrig[32], g_rtlexitTramp[64];
 
 static void log_caller(const char* tag, void* ret, UINT code) {
     HMODULE mod = NULL;
@@ -63,41 +57,41 @@ void install_exitlog(void) {
 
     ExitProcessFn ex = kb ? (ExitProcessFn)GetProcAddress(kb, "ExitProcess") : NULL;
     if (ex) {
-        size_t ol = 0, tl = 0;
-        if (inline_hook((void*)ex, (void*)ExitDetour, g_exitOrig, &ol, g_exitTramp, &tl)) {
-            g_realExit = (ExitProcessFn)(intptr_t)g_exitTramp;
+        void* tramp = NULL;
+        if (inline_hook((void*)ex, (void*)ExitDetour, &tramp)) {
+            g_realExit = (ExitProcessFn)tramp;
             mlogf("ExitLog: ExitProcess hook @%p", (void*)ex);
         } else mlog("ExitLog: ExitProcess LDE 失败");
     }
     TerminateProcessFn tm = kb ? (TerminateProcessFn)GetProcAddress(kb, "TerminateProcess") : NULL;
     if (tm) {
-        size_t ol = 0, tl = 0;
-        if (inline_hook((void*)tm, (void*)TermDetour, g_termOrig, &ol, g_termTramp, &tl)) {
-            g_realTerm = (TerminateProcessFn)(intptr_t)g_termTramp;
+        void* tramp = NULL;
+        if (inline_hook((void*)tm, (void*)TermDetour, &tramp)) {
+            g_realTerm = (TerminateProcessFn)tramp;
             mlogf("ExitLog: TerminateProcess hook @%p", (void*)tm);
         } else mlog("ExitLog: TerminateProcess LDE 失败");
     }
     NtTerminateProcessFn ntm = nt ? (NtTerminateProcessFn)GetProcAddress(nt, "NtTerminateProcess") : NULL;
     if (ntm) {
-        size_t ol = 0, tl = 0;
-        if (inline_hook((void*)ntm, (void*)NtTermDetour, g_nttermOrig, &ol, g_nttermTramp, &tl)) {
-            g_realNtTerm = (NtTerminateProcessFn)(intptr_t)g_nttermTramp;
+        void* tramp = NULL;
+        if (inline_hook((void*)ntm, (void*)NtTermDetour, &tramp)) {
+            g_realNtTerm = (NtTerminateProcessFn)tramp;
             mlogf("ExitLog: NtTerminateProcess hook @%p", (void*)ntm);
         } else mlog("ExitLog: NtTerminateProcess LDE 失败");
     }
     RtlFailFastFn ff = nt ? (RtlFailFastFn)GetProcAddress(nt, "RtlFailFast") : NULL;
     if (ff) {
-        size_t ol = 0, tl = 0;
-        if (inline_hook((void*)ff, (void*)FailFastDetour, g_failfastOrig, &ol, g_failfastTramp, &tl)) {
-            g_realFailFast = (RtlFailFastFn)(intptr_t)g_failfastTramp;
+        void* tramp = NULL;
+        if (inline_hook((void*)ff, (void*)FailFastDetour, &tramp)) {
+            g_realFailFast = (RtlFailFastFn)tramp;
             mlogf("ExitLog: RtlFailFast hook @%p", (void*)ff);
         } else mlog("ExitLog: RtlFailFast LDE 失败");
     }
     RtlExitUserProcessFn re = nt ? (RtlExitUserProcessFn)GetProcAddress(nt, "RtlExitUserProcess") : NULL;
     if (re) {
-        size_t ol = 0, tl = 0;
-        if (inline_hook((void*)re, (void*)RtlExitDetour, g_rtlexitOrig, &ol, g_rtlexitTramp, &tl)) {
-            g_realRtlExit = (RtlExitUserProcessFn)(intptr_t)g_rtlexitTramp;
+        void* tramp = NULL;
+        if (inline_hook((void*)re, (void*)RtlExitDetour, &tramp)) {
+            g_realRtlExit = (RtlExitUserProcessFn)tramp;
             mlogf("ExitLog: RtlExitUserProcess hook @%p", (void*)re);
         } else mlog("ExitLog: RtlExitUserProcess LDE 失败");
     }
@@ -105,9 +99,9 @@ void install_exitlog(void) {
     if (!ucrt) ucrt = LoadLibraryA("ucrtbase.dll");
     AbortFn ab = ucrt ? (AbortFn)GetProcAddress(ucrt, "abort") : NULL;
     if (ab) {
-        size_t ol = 0, tl = 0;
-        if (inline_hook((void*)ab, (void*)AbortDetour, g_abortOrig, &ol, g_abortTramp, &tl)) {
-            g_realAbort = (AbortFn)(intptr_t)g_abortTramp;
+        void* tramp = NULL;
+        if (inline_hook((void*)ab, (void*)AbortDetour, &tramp)) {
+            g_realAbort = (AbortFn)tramp;
             mlogf("ExitLog: abort hook @%p", (void*)ab);
         } else mlog("ExitLog: abort LDE 失败");
     }

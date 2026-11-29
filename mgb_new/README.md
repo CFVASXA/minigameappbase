@@ -1,28 +1,30 @@
 # MiniGameAppBase.dll — 过 ACE / HWID 补丁模块（成品）
 
-只劫持 `MiniGameAppBase.dll` 这一个文件，让游戏正常打开。导出 `Ordinal1`（代理入口），
-由 `minigameapp.exe` 加载后：加载 `libiworld.dll` → 打内存补丁 → 调用引擎入口。
+只劫持 `MiniGameAppBase.dll` 这一个文件，让游戏正常打开。导出 `Ordinal1`~`Ordinal5`（代理入口），
+由 `minigameapp.exe` 加载后：加载 `libiworld.dll` → 打内存补丁 → 调用引擎入口 → 安装运行时代理。
 
 ## 目录结构（模块化）
 
 ```
 mgb_new/
 ├── src/
-│   ├── common.h   公共头（include + 跨模块声明）
-│   ├── main.c     主入口（Ordinal1 + DllMain + 引擎调用）
-│   ├── log.c      日志
-│   ├── util.c     AOB 扫描 / 内存补丁 / 指令解码 / inline-hook
-│   ├── crash.c    VEH 崩溃处理器
-│   ├── patches.c  6 个 AOB 补丁（gate/ace/popup/HWID起跳）
-│   ├── exitlog.c  退出日志 hook
-│   ├── hwid.c     HWID 真随机（RegQueryValueExW hook）
-│   └── popup.c    弹窗拦截（MessageBoxW hook）
-├── build2.bat     编译脚本
+│   ├── common.h    公共头（include + 跨模块声明）
+│   ├── main.c      主入口（Ordinal1~5 + DllMain + 插件加载 + 引擎调用）
+│   ├── log.c       日志（写游戏目录 mgb_new.log）
+│   ├── util.c      AOB 扫描 / 内存补丁 / LDE 指令解码 / inline-hook(VirtualAlloc)
+│   ├── crash.c     VEH 崩溃处理器（插件白名单修复）
+│   ├── patches.c   6 个 AOB 补丁（gate/ace/popup/HWID起跳）
+│   ├── exitlog.c   退出日志 hook（6 个退出路径）
+│   ├── hwid.c      HWID 真随机（RegQueryValueExW hook）
+│   ├── popup.c     弹窗拦截（MessageBoxW hook）
+│   ├── injector.cpp END 键注入器（GDI+ 深色 UI：圆角阴影/自绘滚动条/卸载保护）
+│   └── overlay.cpp 欢迎语（两阶段：开场大字 → 右下角卡片，等进主菜单才播）
+├── build2.bat      编译脚本（MSVC 14.52 + SDK 10.0.26100.0）
 ├── MiniGameAppBase.def
 └── MiniGameAppBase.dll（成品）
 ```
 
-## 补丁清单（全部 AOB 唯一性已验证）
+## 补丁清单（全部 AOB 唯一性已验证，MGB_MODE 位掩码）
 
 | 位 | 值 | 功能 | 地址 | 补丁 |
 |---|---|---|---|---|
@@ -34,18 +36,30 @@ mgb_new/
 
 引擎入口：`0x819d60`（函数序言 AOB 直接命中，参数 `engine(0,0,"apiid=110",1)`）。
 
-## 附加 hook（运行时）
+## 运行时代理（始终生效，不依赖 MGB_MODE）
 
 - **HWID 真随机**：hook `RegQueryValueExW`，对 `MachineGuid` / `ProcessorNameString` / `Identifier`
   返回进程内一致的随机值（每次启动重新生成 = 真随机）。
 - **弹窗拦截**：hook `MessageBoxW`，屏蔽 `Security Error` / `Security component error` / `ACE-Base64` 弹窗。
+- **退出日志**：hook `ExitProcess` / `TerminateProcess` / `NtTerminateProcess` / `RtlFailFast` / `abort` /
+  `RtlExitUserProcess`，记录退出调用点。
+- **崩溃修复**：VEH 捕获插件（plugins/ 目录 + 注入器加载）崩溃，读写违规重定向到安全内存，
+  游戏本体/系统崩溃一律不碰。
+- **欢迎语**：两阶段。阶段1 屏幕中央大字「欢迎使用 CK 独家 ACE」淡入淡出；
+  阶段2 右下角滑入卡片「CK 独家 ACE / 请遵守游戏规则，共享公平竞技」。
+  检测 `GameApp.log` 出现 `LoadStage_Done`/`MainMenuStage`（进主菜单）后才播，最多等 90 秒。
+- **注入器**：END 键呼出。GDI+ 深色 UI：圆角窗口 + DWM 阴影、自绘深色滚动条（滚轮+拖拽）、
+  ESC 关闭、卸载保护黑名单（系统/游戏核心 DLL 禁止卸载）、模块隐藏（PEB 摘链）。
 
 ## 逻辑要点（踩过的坑）
 
 1. **gate 补丁必须用 `jne→jmp`（走 success 路径）**，不能用「入口直返 TRUE」——
-   success 路径 `0x5df013` 会做完整组件初始化，入口直返会跳过初始化导致后续逻辑失败。
+   success 路径会做完整组件初始化，入口直返会跳过初始化导致后续逻辑失败。
 2. **HWID 双重方案**：起跳 patch（跳过 deviceidd 一致性检测）+ RegQueryValueExW hook（真随机）。
-3. **LDE 必须覆盖 `0x33`(xor)/`0x39`(cmp) 等 opcode**，否则 MessageBoxW（`xor r11d,r11d` 开头）hook 失败。
+3. **LDE 必须覆盖 `0x0F B6/B7`(movzx) 等 opcode**，否则 `RtlExitUserProcess`（`movzx` 开头）hook 失败；
+   现已覆盖 movzx/movsx/cmovcc/setcc/imul/cmpxchg/shld/shrd 及完整 ModRM(SIB+disp)。
+4. **inline-hook trampoline 用 VirtualAlloc(PAGE_EXECUTE_READWRITE)**，不能写在 .data 段（DEP/CFG 拦截风险）。
+5. **欢迎语必须等游戏进主菜单再播**，否则在资源加载期就播完、玩家看不到。
 
 ## 编译
 
@@ -57,14 +71,15 @@ build2.bat   # 硬编码 MSVC 14.52 + Win SDK 10.0.26100.0 路径，产出 MiniG
 
 ```
 设置环境变量 MGB_MODE 后启动 minigameapp.exe：
-  MGB_MODE=31  # 全补丁（过检测+过ACE+过弹窗+HWID起跳）+ HWID随机 + 弹窗拦截
-  MGB_MODE=0   # 零补丁（只复刻参考副本启动引擎，用于对比）
+  MGB_MODE=31  # 全补丁（过检测+过ACE+过弹窗+HWID起跳）+ 全部运行时 hook
+  MGB_MODE=0   # 零补丁（只复刻参考副本启动引擎，运行时 hook 仍生效）
 ```
 
 部署：把 `MiniGameAppBase.dll` 复制到游戏目录（如 `D:\miniworldLauncher\`）。
+游戏内按 **END** 呼出注入器，按 **ESC** 关闭。
 
 ## 已知状态
 
-- 6 补丁 + HWID 随机 + 弹窗拦截全部生效，无崩溃。
-- 游戏能跑到 `CLIENT_LOCALPLAYER`（本地玩家阶段）。
+- 6 补丁 + HWID 随机 + 弹窗拦截 + 欢迎语 + 注入器全部生效。
+- 通过 launcher 登录后启动可进主菜单；欢迎语在进主菜单后正常播放。
 - 直接启动 `minigameapp.exe` 缺完整 launcher 登录态，在 hotfix 检测后退退出——启动方式问题，非补丁问题。

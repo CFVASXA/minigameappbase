@@ -3,7 +3,6 @@
 
 typedef int (WINAPI* MessageBoxW_fn)(HWND, LPCWSTR, LPCWSTR, UINT);
 static MessageBoxW_fn g_realMsgBox = NULL;
-static uint8_t g_msgboxOrig[32], g_msgboxTramp[64];
 
 // 拦截目标：Security Error / Security component error 弹窗（不影响游戏，只是烦）
 static int WINAPI MessageBoxDetour(HWND h, LPCWSTR text, LPCWSTR cap, UINT type) {
@@ -27,9 +26,9 @@ void install_popup_block(void) {
     if (!u) u = LoadLibraryA("user32.dll");
     MessageBoxW_fn mb = u ? (MessageBoxW_fn)GetProcAddress(u, "MessageBoxW") : NULL;
     if (!mb) { mlog("弹窗拦截: MessageBoxW 未找到"); return; }
-    size_t ol = 0, tl = 0;
-    if (inline_hook((void*)mb, (void*)MessageBoxDetour, g_msgboxOrig, &ol, g_msgboxTramp, &tl)) {
-        g_realMsgBox = (MessageBoxW_fn)(intptr_t)g_msgboxTramp;
+    void* tramp = NULL;
+    if (inline_hook((void*)mb, (void*)MessageBoxDetour, &tramp)) {
+        g_realMsgBox = (MessageBoxW_fn)tramp;
         mlogf("弹窗拦截: MessageBoxW hook @%p", (void*)mb);
     } else mlog("弹窗拦截: MessageBoxW LDE 失败");
 }

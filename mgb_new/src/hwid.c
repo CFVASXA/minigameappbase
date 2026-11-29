@@ -3,7 +3,6 @@
 
 typedef LONG (WINAPI* RegQueryValueExW_fn)(HKEY, LPCWSTR, LPDWORD, LPDWORD, LPBYTE, LPDWORD);
 static RegQueryValueExW_fn g_realRegQuery = NULL;
-static uint8_t g_regqOrig[32], g_regqTramp[64];
 
 static wchar_t g_fakeGuid[48];   // 随机 MachineGuid
 static wchar_t g_fakeCpu[64];    // 随机 CPU 名（ProcessorNameString）
@@ -67,9 +66,9 @@ void install_hwid_random(void) {
         if (a) rq = (RegQueryValueExW_fn)GetProcAddress(a, "RegQueryValueExW");
     }
     if (!rq) { mlog("HWID: RegQueryValueExW 未找到"); return; }
-    size_t ol = 0, tl = 0;
-    if (inline_hook((void*)rq, (void*)RegQueryDetour, g_regqOrig, &ol, g_regqTramp, &tl)) {
-        g_realRegQuery = (RegQueryValueExW_fn)(intptr_t)g_regqTramp;
+    void* tramp = NULL;
+    if (inline_hook((void*)rq, (void*)RegQueryDetour, &tramp)) {
+        g_realRegQuery = (RegQueryValueExW_fn)tramp;
         hwid_init_random();  // hook 安装时（单线程）就生成好随机值，避免运行时竞态
         mlogf("HWID: RegQueryValueExW hook @%p", (void*)rq);
     } else mlog("HWID: RegQueryValueExW LDE 失败");

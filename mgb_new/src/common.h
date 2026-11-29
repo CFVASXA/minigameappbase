@@ -25,10 +25,9 @@ size_t aob_scan(const uint8_t* base, size_t size, const char* pattern, size_t* h
 int mem_patch(uint8_t* addr, const uint8_t* patch, size_t len);
 // x64 指令长度解码：找 >= min_len 的指令边界
 size_t lde_boundary(const uint8_t* p, size_t min_len);
-// 通用 inline-hook：target 开头跳 detour，原字节搬 tramp 并回跳
-int inline_hook(void* target_fn, void* detour_fn,
-                uint8_t* origbuf, size_t* origlen,
-                uint8_t* trampbuf, size_t* tramplen);
+// 通用 inline-hook：target 开头跳 detour，trampoline 用 VirtualAlloc 分配（可执行）
+// 成功返回 1，*tramp_out 指向可调用的 trampoline（= 原逻辑 + 跳回原函数）
+int inline_hook(void* target_fn, void* detour_fn, void** tramp_out);
 
 // ================= 崩溃处理（crash.c） =================
 LONG CALLBACK crash_veh(EXCEPTION_POINTERS* ep);
