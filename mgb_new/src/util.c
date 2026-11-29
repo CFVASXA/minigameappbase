@@ -43,6 +43,25 @@ int mem_patch(uint8_t* addr, const uint8_t* patch, size_t len) {
 }
 
 // ================= x64 指令长度解码 =================
+// 计算 ModRM 内存寻址的额外字节（SIB + disp），pre 指向 opcode，modrm 在 pre+1
+static int modrm_extra(const uint8_t* p, int pre) {
+    uint8_t modrm = p[pre + 1];
+    int mod = modrm >> 6, rm = modrm & 7;
+    if (mod == 3) return 0;                    // 寄存器寻址，无额外
+    if (rm == 4) {                             // SIB
+        uint8_t sib = p[pre + 2];
+        int base = sib & 7;
+        if (mod == 0 && base == 5) return 5;   // SIB + disp32（无 base）
+        if (mod == 1) return 2;                // SIB + disp8
+        if (mod == 2) return 5;                // SIB + disp32
+        return 1;                              // 只有 SIB
+    }
+    if (rm == 5 && mod == 0) return 4;         // disp32（RIP 相对）
+    if (mod == 1) return 1;                    // disp8
+    if (mod == 2) return 4;                    // disp32
+    return 0;                                  // [rm]
+}
+
 static size_t lde_len(const uint8_t* p) {
     int pre = 0;
     int rex_w = 0;
@@ -58,63 +77,27 @@ static size_t lde_len(const uint8_t* p) {
         if (op2 >= 0x80 && op2 <= 0x8F) return pre + 6;      // jcc rel32
         return 0;
     }
+    // "op r/m, r" / "op r, r/m"（mov/lea/xor/cmp/sub/test/add）
     if (op == 0x89 || op == 0x8B || op == 0x8D ||
         op == 0x01 || op == 0x03 || op == 0x29 || op == 0x2B ||
-        op == 0x31 || op == 0x33 || op == 0x39 || op == 0x3B || op == 0x85) {  // mov/lea/xor/cmp/sub/test/add
-        uint8_t modrm = p[pre + 1]; uint8_t mod = modrm >> 6, rm = modrm & 7;
-        if (mod == 0x03) return pre + 2;
-        if (rm == 0x04) {
-            uint8_t sib = p[pre + 2], base = sib & 7;
-            int disp = (mod == 0x01) ? 1 : (mod == 0x02) ? 4 : (base == 0x05 ? 4 : 0);
-            return pre + 3 + disp;
-        }
-        if (rm == 0x05 && mod == 0x00) return pre + 6;
-        if (mod == 0x01) return pre + 3;
-        if (mod == 0x02) return pre + 7;
-        return pre + 2;
-    }
+        op == 0x31 || op == 0x33 || op == 0x39 || op == 0x3B || op == 0x85)
+        return pre + 2 + modrm_extra(p, pre);
+    // group1 imm8（and/add/sub/cmp/or/xor ... r/m, imm8）
+    if (op == 0x83) return pre + 2 + modrm_extra(p, pre) + 1;
+    // group1 imm32
+    if (op == 0x81) return pre + 2 + modrm_extra(p, pre) + 4;
+    // group3（test/not/neg/mul ... r/m）F6=imm8, F7=imm32
+    if (op == 0xF6) return pre + 2 + modrm_extra(p, pre) + 1;
+    if (op == 0xF7) return pre + 2 + modrm_extra(p, pre) + 4;
+    // mov r/m, imm
+    if (op == 0xC7) return pre + 2 + modrm_extra(p, pre) + 4;
+    if (op == 0xC6) return pre + 2 + modrm_extra(p, pre) + 1;
     if (op >= 0x50 && op <= 0x5F) return pre + 1;            // push/pop r
-    if (op == 0x83) return pre + 3;
-    if (op == 0x81) {
-        uint8_t mod = (p[pre + 1] >> 6) & 3;
-        if (mod == 0x01) return pre + 7;
-        if (mod == 0x02) return pre + 11;
-        return pre + 6;
-    }
-    if (op == 0xF6 || op == 0xF7) {
-        uint8_t modrm = p[pre + 1]; uint8_t mod = modrm >> 6, rm = modrm & 7;
-        int base = 2, disp = 0;
-        if (mod != 0x03) {
-            if (rm == 0x04) {
-                uint8_t sib = p[pre + 2], sbase = sib & 7;
-                disp = (mod == 0x01) ? 1 : (mod == 0x02) ? 4 : (sbase == 0x05 ? 4 : 0);
-                base = 3;
-            } else if (rm == 0x05 && mod == 0x00) disp = 4;
-            else if (mod == 0x01) disp = 1;
-            else if (mod == 0x02) disp = 4;
-        }
-        int imm = (op == 0xF6) ? 1 : 4;
-        return pre + base + disp + imm;
-    }
-    if (op == 0xC7) {
-        uint8_t modrm = p[pre + 1], mod = modrm >> 6, rm = modrm & 7;
-        int base = 2, disp = 0;
-        if (mod != 0x03) {
-            if (rm == 0x04) {
-                uint8_t sib = p[pre + 2], sbase = sib & 7;
-                disp = (mod == 0x01) ? 1 : (mod == 0x02) ? 4 : (sbase == 0x05 ? 4 : 0);
-                base = 3;
-            } else if (rm == 0x05 && mod == 0x00) disp = 4;
-            else if (mod == 0x01) disp = 1;
-            else if (mod == 0x02) disp = 4;
-        }
-        return pre + base + disp + 4;
-    }
-    if ((op >= 0x70 && op <= 0x7F) || op == 0xEB) return pre + 2;
-    if (op >= 0xB8 && op <= 0xBF) return pre + (rex_w ? 9 : 5);
-    if (op == 0xE8 || op == 0xE9) return pre + 5;
-    if (op == 0xC3 || op == 0x90 || op == 0xCC) return pre + 1;
-    if (op == 0xCD) return pre + 2;
+    if ((op >= 0x70 && op <= 0x7F) || op == 0xEB) return pre + 2;   // jcc rel8
+    if (op >= 0xB8 && op <= 0xBF) return pre + (rex_w ? 9 : 5);     // mov r, imm
+    if (op == 0xE8 || op == 0xE9) return pre + 5;            // call/jmp rel32
+    if (op == 0xC3 || op == 0x90 || op == 0xCC) return pre + 1;      // ret/nop/int3
+    if (op == 0xCD) return pre + 2;                          // int imm8
     return 0;
 }
 
