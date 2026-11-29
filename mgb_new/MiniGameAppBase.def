@@ -1,3 +1,7 @@
 LIBRARY MiniGameAppBase
 EXPORTS
     Ordinal1 @1
+    Ordinal2 @2
+    Ordinal3 @3
+    Ordinal4 @4
+    Ordinal5 @5

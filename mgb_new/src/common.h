@@ -34,6 +34,7 @@ void apply_bypass(uint8_t* base, size_t size);  // patches.c：6 补丁
 void install_exitlog(void);                      // exitlog.c：退出日志 hook
 void install_hwid_random(void);                  // hwid.c：HWID 随机化
 void install_popup_block(void);                  // popup.c：弹窗拦截
+void install_injector(void);                     // injector.c：END 键注入器
 
 // ================= 全局状态 =================
 extern int g_mode;   // MGB_MODE 位掩码
