@@ -78,6 +78,27 @@ build2.bat   # 硬编码 MSVC 14.52 + Win SDK 10.0.26100.0 路径，产出 MiniG
 部署：把 `MiniGameAppBase.dll` 复制到游戏目录（如 `D:\miniworldLauncher\`）。
 游戏内按 **END** 呼出注入器，按 **ESC** 关闭。
 
+## 更新说明（Changelog）
+
+### 2026-11-29
+
+- **欢迎语重做（两阶段）**：屏幕中央开场大字「欢迎使用 CK 独家 ACE」→ 右下角滑入卡片
+  「CK 独家 ACE / 请遵守游戏规则，共享公平竞技」。检测 `GameApp.log` 出现
+  `LoadStage_Done` / `MainMenuStage`（进主菜单）后才播、最多等 90 秒，修复「资源加载期就播完、玩家看不到」的问题。
+- **注入器 UI 大重构（v5）**：圆角窗口 + DWM 阴影、自绘深色滚动条（滚轮 + 拖拽）、
+  ESC 关闭、卸载保护黑名单（系统/游戏核心/自身 DLL 禁止卸载）、按钮按下态、窗口淡入动画、状态栏状态点。
+- **LDE 指令解码器全面增强**：覆盖 `0F B6/B7/BE/BF`(movzx/movsx)、`0F 40-4F`(cmovcc)、
+  `0F 90-9F`(setcc)、`0F AF/B0/B1/B3/A0/A1`、`0F A4/A5/AC/AD`(shld/shrd) 及完整 ModRM(SIB+disp)，
+  修复 `RtlExitUserProcess` 等函数 hook 失败。
+- **inline-hook 跳板正规化**：trampoline 从 `.data` 段数组改为 `VirtualAlloc(PAGE_EXECUTE_READWRITE)`，
+  规避 DEP/CFG 拦截风险，签名简化为 `inline_hook(target, detour, &tramp)`。
+- **修复**：列表滚动后自绘滚动条不同步（ListBox 子类化）、关闭按钮点击被拖拽吞掉（独立命中区）、
+  `WM_QUIT` 残留导致窗口秒关（打开前清空队列）、注入器加载 DLL 未登记插件白名单（崩溃时不修复）。
+
+### 2026-11-28
+
+- 初始版本：模块化拆分 + 6 个 AOB 补丁 + HWID 真随机 + 弹窗拦截 + 崩溃修复白名单 + 退出日志 hook。
+
 ## 已知状态
 
 - 6 补丁 + HWID 随机 + 弹窗拦截 + 欢迎语 + 注入器全部生效。
