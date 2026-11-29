@@ -38,7 +38,7 @@ static uint8_t g_createOrig[32], g_createTramp[64];
 static int g_show_welcome(void) {
     if (!g_welcome_on) return 0;
     if (g_welcome_start == 0) g_welcome_start = GetTickCount();
-    if (GetTickCount() - g_welcome_start > 3000) {
+    if (GetTickCount() - g_welcome_start > 5000) {   // 显示 5 秒
         g_welcome_on = 0;
         return 0;
     }
@@ -50,14 +50,19 @@ static void render_welcome(IDXGISwapChain* sc) {
     if (!g_show_welcome()) return;
     if (!g_d2d || !g_dwrite || !g_tf) return;
 
+    static volatile LONG g_render_count = 0;
+    long rc0 = InterlockedIncrement(&g_render_count);
+
     IDXGISurface* surf = NULL;
-    if (FAILED(sc->GetBuffer(0, __uuidof(IDXGISurface), (void**)&surf))) return;
+    HRESULT hrGet = sc->GetBuffer(0, __uuidof(IDXGISurface), (void**)&surf);
+    if (FAILED(hrGet)) { if (rc0 <= 3) mlogf("overlay: GetBuffer 失败 0x%08X", (unsigned)hrGet); return; }
 
     ID2D1RenderTarget* rt = NULL;
     D2D1_RENDER_TARGET_PROPERTIES props = D2D1::RenderTargetProperties(
         D2D1_RENDER_TARGET_TYPE_DEFAULT,
         D2D1::PixelFormat(DXGI_FORMAT_UNKNOWN, D2D1_ALPHA_MODE_PREMULTIPLIED));
-    if (FAILED(g_d2d->CreateDxgiSurfaceRenderTarget(surf, &props, &rt))) { surf->Release(); return; }
+    HRESULT hrRT = g_d2d->CreateDxgiSurfaceRenderTarget(surf, &props, &rt);
+    if (FAILED(hrRT)) { if (rc0 <= 3) mlogf("overlay: CreateRenderTarget 失败 0x%08X", (unsigned)hrRT); surf->Release(); return; }
 
     ID2D1SolidColorBrush* brush = NULL;
     rt->CreateSolidColorBrush(D2D1::ColorF(0xFFD700, 1.0f), &brush);  // 金色
@@ -71,7 +76,9 @@ static void render_welcome(IDXGISwapChain* sc) {
     rt->SetTransform(D2D1::Matrix3x2F::Identity());
     rt->DrawText(txt, (UINT32)wcslen(txt), g_tf, rc, brush,
                  D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
-    rt->EndDraw();
+    HRESULT hrEnd = rt->EndDraw();
+    if (rc0 <= 3) mlogf("overlay: 欢迎语渲染第 %ld 帧 %ux%u EndDraw=0x%08X",
+                        rc0, sd.BufferDesc.Width, sd.BufferDesc.Height, (unsigned)hrEnd);
     brush->Release();
     rt->Release();
     surf->Release();
