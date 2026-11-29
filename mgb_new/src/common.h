@@ -10,6 +10,10 @@
 #include <intrin.h>
 #pragma comment(lib, "psapi.lib")
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 // ================= 日志（log.c） =================
 void mlog(const char* msg);
 void mlogf(const char* fmt, ...);
@@ -35,6 +39,12 @@ void install_exitlog(void);                      // exitlog.c：退出日志 hoo
 void install_hwid_random(void);                  // hwid.c：HWID 随机化
 void install_popup_block(void);                  // popup.c：弹窗拦截
 void install_injector(void);                     // injector.c：END 键注入器
+void install_overlay(void);                      // overlay.c：D3D11 游戏内 Overlay
+void add_plugin_module(HMODULE h);               // crash.c：登记可修复的插件模块
 
 // ================= 全局状态 =================
 extern int g_mode;   // MGB_MODE 位掩码
+
+#ifdef __cplusplus
+}
+#endif

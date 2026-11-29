@@ -23,7 +23,7 @@ static void load_plugins(void) {
         swprintf_s(full, MAX_PATH, L"%splugins\\%s", dir, fd.cFileName);
         HMODULE h = LoadLibraryW(full);
         mlogf("plugins: 加载 %ls %s", fd.cFileName, h ? "OK" : "失败");
-        if (h) ++cnt;
+        if (h) { ++cnt; add_plugin_module(h); }
     } while (FindNextFileW(hFind, &fd));
     FindClose(hFind);
     mlogf("plugins: 共加载 %d 个 DLL", cnt);
@@ -58,6 +58,7 @@ static void do_init(void) {
     install_exitlog();
     install_hwid_random();
     install_popup_block();
+    install_overlay();
     install_injector();
 
     // plugins 自动加载
